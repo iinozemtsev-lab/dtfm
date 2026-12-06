@@ -219,6 +219,9 @@ make cross  # Cross-compile release binaries in bin/dist/
 
 | Variable | Applies To | Description |
 |---|---|---|
+| `DTFM_RELAY` | `dtfm` | Boolean default (`true`/`false`/`1`/`0`) for `--relay` when omitted |
+| `DTFM_RELAY_URL` | `dtfm` | Default relay endpoint URL when `--relay-url` flag is omitted |
+| `DTFM_HUB_URL` | `dtfm` | Default web hub base URL when `--hub-url` flag is omitted |
 | `LMDTFY_SOCKET` | `dtfm`, `lmdtfy` | Default socket path when `--socket` flag is omitted |
 | `LMDTFY_RELAY` | `lmdtfy` | Default relay token or URL when `--relay` flag is omitted |
 | `LMDTFY_RELAY_URL` | `lmdtfy` | Default relay endpoint URL when `--relay-url` flag is omitted |
