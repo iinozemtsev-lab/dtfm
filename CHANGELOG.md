@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-06
+
 ### Added
 - Operator-side environment variables `DTFM_RELAY`, `DTFM_RELAY_URL`, and `DTFM_HUB_URL` in `dtfm` (`cmd/dtfm`), with explicit CLI flag override precedence, fail-closed `DTFM_RELAY` boolean parsing, and automatic `DTFM_RELAY_URL` hub URL derivation ([#54](https://github.com/iinozemtsev-lab/dtfm/issues/54)).
 
@@ -85,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Build Infrastructure**:
   - Multi-platform static compilation targets in `Makefile` (`make cross`) for `darwin-arm64`, `darwin-amd64`, `linux-amd64`, and `linux-arm64` (`CGO_ENABLED=0`).
 
-[Unreleased]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.3.1...v0.4.0
