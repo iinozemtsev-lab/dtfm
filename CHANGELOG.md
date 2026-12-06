@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Operator-side environment variables `DTFM_RELAY`, `DTFM_RELAY_URL`, and `DTFM_HUB_URL` in `dtfm` (`cmd/dtfm`), with explicit CLI flag override precedence, fail-closed `DTFM_RELAY` boolean parsing, and automatic `DTFM_RELAY_URL` hub URL derivation ([#54](https://github.com/iinozemtsev-lab/dtfm/issues/54)).
+
 ## [0.5.1] - 2026-11-22
 
 ### Fixed

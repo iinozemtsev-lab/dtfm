@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -69,6 +70,82 @@ func printMainUsage(w io.Writer) {
 	fmt.Fprintln(w, "  -w, --write       Atomically append or update host entry in ~/.ssh/config")
 	fmt.Fprintln(w, "  --socket <path>   Local socket path (default: DefaultSocketPath())")
 	fmt.Fprintln(w, "  --config <path>   Target SSH config file (default: ~/.ssh/config)")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "Environment variables:")
+	fmt.Fprintln(w, "  DTFM_RELAY        Default boolean for --relay (true/false/1/0)")
+	fmt.Fprintln(w, "  DTFM_RELAY_URL    Default WebSocket relay endpoint when --relay-url is omitted")
+	fmt.Fprintln(w, "  DTFM_HUB_URL      Default web hub base URL when --hub-url is omitted")
+}
+
+type serverConfig struct {
+	sockPath        string
+	relayMode       bool
+	relayURL        string
+	effectiveHubURL string
+	sessionID       string
+}
+
+func resolveServerConfig(fs *flag.FlagSet, sockPath string, relayMode bool, relayURL, hubURL, sessionID string) (serverConfig, error) {
+	cfg := serverConfig{
+		sockPath:  sockPath,
+		relayMode: relayMode,
+		relayURL:  relayURL,
+		sessionID: sessionID,
+	}
+
+	relayFlagSet := false
+	relayURLSet := false
+	hubURLSet := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "relay":
+			relayFlagSet = true
+		case "relay-url":
+			relayURLSet = true
+		case "hub-url":
+			hubURLSet = true
+		}
+	})
+
+	if !relayFlagSet {
+		if raw := strings.TrimSpace(os.Getenv("DTFM_RELAY")); raw != "" {
+			parsed, err := strconv.ParseBool(raw)
+			if err != nil {
+				return serverConfig{}, fmt.Errorf("invalid DTFM_RELAY value %q: must be a boolean (e.g. true, false, 1, 0)", raw)
+			}
+			cfg.relayMode = parsed
+		}
+	}
+
+	if !relayURLSet {
+		if envRelayURL := strings.TrimSpace(os.Getenv("DTFM_RELAY_URL")); envRelayURL != "" {
+			cfg.relayURL = envRelayURL
+			relayURLSet = true
+		}
+	}
+
+	effectiveHubURL := hubURL
+	if !hubURLSet {
+		if envHubURL := strings.TrimSpace(os.Getenv("DTFM_HUB_URL")); envHubURL != "" {
+			effectiveHubURL = envHubURL
+			hubURLSet = true
+		}
+	}
+
+	if relayURLSet && !hubURLSet {
+		u, err := url.Parse(cfg.relayURL)
+		if err == nil {
+			scheme := "https"
+			if u.Scheme == "ws" {
+				scheme = "http"
+			}
+			basePath := strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/ws")
+			effectiveHubURL = fmt.Sprintf("%s://%s%s", scheme, u.Host, basePath)
+		}
+	}
+	cfg.effectiveHubURL = effectiveHubURL
+
+	return cfg, nil
 }
 
 func main() {
@@ -141,8 +218,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	if *relayMode {
-		sID := strings.TrimSpace(*sessionID)
+	cfg, err := resolveServerConfig(fs, *sockPath, *relayMode, *relayURL, *hubURL, *sessionID)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return 1
+	}
+
+	if cfg.relayMode {
+		sID := strings.TrimSpace(cfg.sessionID)
 		if sID == "" {
 			var err error
 			sID, err = e2ee.GenerateSessionID()
@@ -157,32 +240,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 
-		// If relay-url was specified and hub-url was not explicitly set, derive hub-url
-		hubURLSet := false
-		relayURLSet := false
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name == "hub-url" {
-				hubURLSet = true
-			}
-			if f.Name == "relay-url" {
-				relayURLSet = true
-			}
-		})
-
-		effectiveHubURL := *hubURL
-		if relayURLSet && !hubURLSet {
-			u, err := url.Parse(*relayURL)
-			if err == nil {
-				scheme := "https"
-				if u.Scheme == "ws" {
-					scheme = "http"
-				}
-				basePath := strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/ws")
-				effectiveHubURL = fmt.Sprintf("%s://%s%s", scheme, u.Host, basePath)
-			}
-		}
-
-		u, err := url.Parse(*relayURL)
+		u, err := url.Parse(cfg.relayURL)
 		if err == nil && u.Scheme == "ws" && !isLoopbackHost(u.Hostname()) {
 			fmt.Fprintf(stderr, "[warning: connecting over unencrypted ws:// to non-loopback relay host %s]\n", u.Hostname())
 		}
@@ -193,7 +251,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 
-		relayListener, err := DialRelayListenerWithOptions(*relayURL, sID, secretKey, &RelayOptions{
+		relayListener, err := DialRelayListenerWithOptions(cfg.relayURL, sID, secretKey, &RelayOptions{
 			LogWriter: stderr,
 		})
 		if err != nil {
@@ -216,13 +274,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 			server.Shutdown()
 		}()
 
-		magicLink := e2ee.FormatMagicLink(effectiveHubURL, sID, keyHex)
+		magicLink := e2ee.FormatMagicLink(cfg.effectiveHubURL, sID, keyHex)
 		token := fmt.Sprintf("%s#%s", sID, keyHex)
 
 		hostname, _ := os.Hostname()
 		userName := protocol.CurrentUser()
 		fmt.Fprintf(stdout, "🟢 dtfm relay session started.\n")
-		fmt.Fprintf(stdout, "Relay: %s\n", *relayURL)
+		fmt.Fprintf(stdout, "Relay: %s\n", cfg.relayURL)
 		fmt.Fprintf(stdout, "Session ID: %s\n", sID)
 		fmt.Fprintf(stdout, "User: %s @ %s\n\n", userName, hostname)
 		fmt.Fprintf(stdout, "Agent Magic Link:\n  %s\n\n", magicLink)
@@ -237,34 +295,34 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Ensure and validate socket directory security (ownership, non-symlink, mode 0700 for shared runtime paths)
-	if err := protocol.EnsureSocketDir(*sockPath); err != nil {
+	if err := protocol.EnsureSocketDir(cfg.sockPath); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return 1
 	}
 
 	// If path exists, verify it is actually a socket before touching or removing it
-	if fi, err := os.Lstat(*sockPath); err == nil {
+	if fi, err := os.Lstat(cfg.sockPath); err == nil {
 		if fi.Mode()&os.ModeSocket == 0 {
-			fmt.Fprintf(stderr, "Error: path %s already exists and is not a socket (mode %s)\n", *sockPath, fi.Mode())
+			fmt.Fprintf(stderr, "Error: path %s already exists and is not a socket (mode %s)\n", cfg.sockPath, fi.Mode())
 			return 1
 		}
 
 		// Check if another dtfm instance is already actively listening on this socket
-		conn, dialErr := net.DialTimeout("unix", *sockPath, 200*time.Millisecond)
+		conn, dialErr := net.DialTimeout("unix", cfg.sockPath, 200*time.Millisecond)
 		if dialErr == nil {
 			_ = conn.Close()
-			fmt.Fprintf(stderr, "Error: another dtfm instance is already actively listening on socket %s\n", *sockPath)
+			fmt.Fprintf(stderr, "Error: another dtfm instance is already actively listening on socket %s\n", cfg.sockPath)
 			return 1
 		}
 
 		// Only unlink an existing socket when dial fails with ECONNREFUSED or ENOENT
 		if errors.Is(dialErr, syscall.ECONNREFUSED) || errors.Is(dialErr, syscall.ENOENT) {
-			if err := os.Remove(*sockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-				fmt.Fprintf(stderr, "Error removing stale socket %s: %v\n", *sockPath, err)
+			if err := os.Remove(cfg.sockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintf(stderr, "Error removing stale socket %s: %v\n", cfg.sockPath, err)
 				return 1
 			}
 		} else {
-			fmt.Fprintf(stderr, "Error probing socket %s: %v\n", *sockPath, dialErr)
+			fmt.Fprintf(stderr, "Error probing socket %s: %v\n", cfg.sockPath, dialErr)
 			return 1
 		}
 	}
@@ -276,11 +334,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// Locally, set umask to 0077 before net.Listen so the socket file is created with 0600 permissions
 	// atomically with zero permissions race window.
 	oldUmask := syscall.Umask(0077)
-	listener, err := net.Listen("unix", *sockPath)
+	listener, err := net.Listen("unix", cfg.sockPath)
 	syscall.Umask(oldUmask)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error listening on socket %s: %v\n", *sockPath, err)
-		if len(*sockPath) > 100 {
+		fmt.Fprintf(stderr, "Error listening on socket %s: %v\n", cfg.sockPath, err)
+		if len(cfg.sockPath) > 100 {
 			fmt.Fprintf(stderr, "Hint: Unix domain socket paths are limited to ~104 bytes on macOS/BSD and 108 bytes on Linux. Try using a shorter path via --socket (e.g. /tmp/lmdtfy-%d/lmdtfy.sock or ~/.lmdtfy.sock)\n", os.Getuid())
 		}
 		return 1
@@ -303,7 +361,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	hostname, _ := os.Hostname()
 	userName := protocol.CurrentUser()
-	fmt.Fprintf(stdout, "🟢 dtfm session started.\nListening on: %s\nUser: %s @ %s\nWaiting for requests... (Press Ctrl+C to exit)\n\n", *sockPath, userName, hostname)
+	fmt.Fprintf(stdout, "🟢 dtfm session started.\nListening on: %s\nUser: %s @ %s\nWaiting for requests... (Press Ctrl+C to exit)\n\n", cfg.sockPath, userName, hostname)
 
 	if err := server.Serve(); err != nil && !errors.Is(err, net.ErrClosed) {
 		fmt.Fprintf(stderr, "dtfm server error: %v\n", err)
