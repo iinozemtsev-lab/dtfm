@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Ready-to-paste `Agent Prompt` line in `dtfm` startup banners for both `--relay` (`Read https://dtfm.dev/agent.md and use <magicLink> to run commands via lmdtfy.`) and local Unix-socket (`Read https://dtfm.dev/agent.md and use lmdtfy to run commands.`) modes ([#56](https://github.com/iinozemtsev-lab/dtfm/issues/56)).
+
 ## [0.5.2] - 2026-12-06
 
 ### Added

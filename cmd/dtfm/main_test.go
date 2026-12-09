@@ -258,3 +258,79 @@ func TestRunEnvVarIntegration(t *testing.T) {
 		}
 	})
 }
+
+func TestPrintRelayBanner(t *testing.T) {
+	t.Setenv("DTFM_RELAY", "")
+	t.Setenv("DTFM_RELAY_URL", "")
+	t.Setenv("DTFM_HUB_URL", "")
+
+	const (
+		sID    = "sess-123"
+		keyHex = "0123456789abcdef"
+	)
+
+	cases := []struct {
+		name          string
+		args          []string
+		wantMagicLink string
+	}{
+		{
+			name:          "default relay uses dtfm.dev magic link and agent.md",
+			args:          []string{"--relay"},
+			wantMagicLink: "https://dtfm.dev/c/" + sID + "#" + keyHex,
+		},
+		{
+			name:          "custom --relay-url derives custom magic link but keeps dtfm.dev/agent.md",
+			args:          []string{"--relay", "--relay-url", "wss://custom.example/ws"},
+			wantMagicLink: "https://custom.example/c/" + sID + "#" + keyHex,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs, sockPath, relayMode, relayURL, hubURL, sessionID := parseTestFlags(t, tc.args)
+			cfg, err := resolveServerConfig(fs, *sockPath, *relayMode, *relayURL, *hubURL, *sessionID)
+			if err != nil {
+				t.Fatalf("resolveServerConfig() error = %v", err)
+			}
+
+			magicLink := e2ee.FormatMagicLink(cfg.effectiveHubURL, sID, keyHex)
+			if magicLink != tc.wantMagicLink {
+				t.Fatalf("FormatMagicLink() = %q, want %q", magicLink, tc.wantMagicLink)
+			}
+			token := sID + "#" + keyHex
+
+			var out bytes.Buffer
+			printRelayBanner(&out, cfg.relayURL, sID, "alice", "workstation", magicLink, token)
+			banner := out.String()
+
+			wantMagicBlock := "Agent Magic Link:\n  " + tc.wantMagicLink + "\n"
+			if !strings.Contains(banner, wantMagicBlock) {
+				t.Errorf("banner missing %q\ngot:\n%s", wantMagicBlock, banner)
+			}
+			wantTokenBlock := "Pairing Token:\n  " + token + "\n"
+			if !strings.Contains(banner, wantTokenBlock) {
+				t.Errorf("banner missing %q\ngot:\n%s", wantTokenBlock, banner)
+			}
+			wantPromptBlock := "Agent Prompt (paste into your AI agent):\n  Read https://dtfm.dev/agent.md and use " + tc.wantMagicLink + " to run commands via lmdtfy.\n"
+			if !strings.Contains(banner, wantPromptBlock) {
+				t.Errorf("banner missing %q\ngot:\n%s", wantPromptBlock, banner)
+			}
+		})
+	}
+}
+
+func TestPrintLocalBanner(t *testing.T) {
+	var out bytes.Buffer
+	sockPath := "/run/user/1000/lmdtfy.sock"
+	printLocalBanner(&out, sockPath, "alice", "workstation")
+	banner := out.String()
+
+	if !strings.Contains(banner, "Listening on: "+sockPath+"\n") {
+		t.Errorf("banner missing Listening on line\ngot:\n%s", banner)
+	}
+	wantPromptBlock := "Agent Prompt (paste into your AI agent):\n  Read https://dtfm.dev/agent.md and use lmdtfy to run commands.\n"
+	if !strings.Contains(banner, wantPromptBlock) {
+		t.Errorf("banner missing %q\ngot:\n%s", wantPromptBlock, banner)
+	}
+}
