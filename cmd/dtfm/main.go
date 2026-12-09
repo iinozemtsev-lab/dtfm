@@ -22,6 +22,10 @@ import (
 	"github.com/iinozemtsev-lab/dtfm/pkg/protocol"
 )
 
+const (
+	agentManualURL = "https://dtfm.dev/agent.md"
+)
+
 var version = "dev"
 
 func getVersion() string {
@@ -279,13 +283,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 		hostname, _ := os.Hostname()
 		userName := protocol.CurrentUser()
-		fmt.Fprintf(stdout, "🟢 dtfm relay session started.\n")
-		fmt.Fprintf(stdout, "Relay: %s\n", cfg.relayURL)
-		fmt.Fprintf(stdout, "Session ID: %s\n", sID)
-		fmt.Fprintf(stdout, "User: %s @ %s\n\n", userName, hostname)
-		fmt.Fprintf(stdout, "Agent Magic Link:\n  %s\n\n", magicLink)
-		fmt.Fprintf(stdout, "Pairing Token:\n  %s\n\n", token)
-		fmt.Fprintf(stdout, "Waiting for agent requests... (Press Ctrl+C to exit)\n\n")
+		printRelayBanner(stdout, cfg.relayURL, sID, userName, hostname, magicLink, token)
 
 		if err := server.Serve(); err != nil && !errors.Is(err, net.ErrClosed) {
 			fmt.Fprintf(stderr, "dtfm relay server error: %v\n", err)
@@ -361,11 +359,30 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	hostname, _ := os.Hostname()
 	userName := protocol.CurrentUser()
-	fmt.Fprintf(stdout, "🟢 dtfm session started.\nListening on: %s\nUser: %s @ %s\nWaiting for requests... (Press Ctrl+C to exit)\n\n", cfg.sockPath, userName, hostname)
+	printLocalBanner(stdout, cfg.sockPath, userName, hostname)
 
 	if err := server.Serve(); err != nil && !errors.Is(err, net.ErrClosed) {
 		fmt.Fprintf(stderr, "dtfm server error: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func printRelayBanner(w io.Writer, relayURL, sessionID, userName, hostname, magicLink, token string) {
+	fmt.Fprintf(w, "🟢 dtfm relay session started.\n")
+	fmt.Fprintf(w, "Relay: %s\n", relayURL)
+	fmt.Fprintf(w, "Session ID: %s\n", sessionID)
+	fmt.Fprintf(w, "User: %s @ %s\n\n", userName, hostname)
+	fmt.Fprintf(w, "Agent Magic Link:\n  %s\n\n", magicLink)
+	fmt.Fprintf(w, "Pairing Token:\n  %s\n\n", token)
+	fmt.Fprintf(w, "Agent Prompt (paste into your AI agent):\n  Read %s and use %s to run commands via lmdtfy.\n\n", agentManualURL, magicLink)
+	fmt.Fprintf(w, "Waiting for agent requests... (Press Ctrl+C to exit)\n\n")
+}
+
+func printLocalBanner(w io.Writer, sockPath, userName, hostname string) {
+	fmt.Fprintf(w, "🟢 dtfm session started.\n")
+	fmt.Fprintf(w, "Listening on: %s\n", sockPath)
+	fmt.Fprintf(w, "User: %s @ %s\n\n", userName, hostname)
+	fmt.Fprintf(w, "Agent Prompt (paste into your AI agent):\n  Read %s and use lmdtfy to run commands.\n\n", agentManualURL)
+	fmt.Fprintf(w, "Waiting for requests... (Press Ctrl+C to exit)\n\n")
 }
