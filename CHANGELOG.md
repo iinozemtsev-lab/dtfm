@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-09
+
 ### Added
 - Ready-to-paste `Agent Prompt` line in `dtfm` startup banners for both `--relay` (`Read https://dtfm.dev/agent.md and use <magicLink> to run commands via lmdtfy.`) and local Unix-socket (`Read https://dtfm.dev/agent.md and use lmdtfy to run commands.`) modes ([#56](https://github.com/iinozemtsev-lab/dtfm/issues/56)).
 
@@ -90,7 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Build Infrastructure**:
   - Multi-platform static compilation targets in `Makefile` (`make cross`) for `darwin-arm64`, `darwin-amd64`, `linux-amd64`, and `linux-arm64` (`CGO_ENABLED=0`).
 
-[Unreleased]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/iinozemtsev-lab/dtfm/compare/v0.4.0...v0.5.0
